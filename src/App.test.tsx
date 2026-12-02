@@ -60,6 +60,21 @@ describe('写真編集と再生', () => {
     fireEvent.click(screen.getByLabelText('先頭に戻る'))
     expect(screen.getByText('0.0 / 2.7 秒')).toBeTruthy()
   })
+  it('starts from the first photo after editing the last photo, but resumes paused playback', async () => {
+    let callback: FrameRequestCallback = () => {}
+    vi.stubGlobal('requestAnimationFrame', vi.fn(cb => { callback = cb; return 1 }))
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    vi.spyOn(performance, 'now').mockReturnValue(0)
+    await upload()
+    fireEvent.change(screen.getAllByLabelText('表示秒数')[1], { target: { value: '2' } })
+    expect(screen.getByRole('img', { name: '位置調整：b.jpg' })).toBeTruthy()
+    fireEvent.click(screen.getByText('▶ 再生する'))
+    expect(screen.getByText('0.0 / 3.2 秒')).toBeTruthy()
+    act(() => callback(1500))
+    fireEvent.click(screen.getByText('Ⅱ 一時停止'))
+    fireEvent.click(screen.getByText('▶ 再生する'))
+    expect(screen.getByText('1.5 / 3.2 秒')).toBeTruthy()
+  })
   it('読み込めない画像を拒否しURLを解放する', async () => {
     vi.stubGlobal('Image', class { onerror?: () => void; set src(_: string) { queueMicrotask(() => this.onerror?.()) } })
     render(<App />)
