@@ -1,8 +1,12 @@
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from './App'
 import { movePhoto, photoAt, totalDuration, validDuration, type Photo } from './timeline'
-vi.mock('./PhotoPreview', () => ({ default: ({editPhoto}: {editPhoto?: Photo}) => <div role="img" aria-label={editPhoto ? `位置調整：${editPhoto.name}` : '再生プレビュー'}/> }))
+vi.mock('./PhotoPreview', () => ({ default: ({editPhoto, photos, onPrepared}: {editPhoto?: Photo; photos: Photo[]; onPrepared?: (ready: ReadonlySet<Photo>) => void}) => {
+  useLayoutEffect(() => { onPrepared?.(new Set(photos)) }, [photos, onPrepared])
+  return <div role="img" aria-label={editPhoto ? `位置調整：${editPhoto.name}` : '再生プレビュー'}/>
+} }))
 vi.mock('./ExportPanel', () => ({ default: () => null }))
 const photos: Photo[] = [1, 2, 3].map(n => ({ id: String(n), name: `${n}.jpg`, url: `blob:${n}`, duration: n }))
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -59,6 +63,21 @@ describe('写真編集と再生', () => {
     expect(screen.getByText('2.7 / 2.7 秒')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('先頭に戻る'))
     expect(screen.getByText('0.0 / 2.7 秒')).toBeTruthy()
+  })
+  it('starts from the first photo after editing the last photo, but resumes paused playback', async () => {
+    let callback: FrameRequestCallback = () => {}
+    vi.stubGlobal('requestAnimationFrame', vi.fn(cb => { callback = cb; return 1 }))
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    vi.spyOn(performance, 'now').mockReturnValue(0)
+    await upload()
+    fireEvent.change(screen.getAllByLabelText('表示秒数')[1], { target: { value: '2' } })
+    expect(screen.getByRole('img', { name: '位置調整：b.jpg' })).toBeTruthy()
+    fireEvent.click(screen.getByText('▶ 再生する'))
+    expect(screen.getByText('0.0 / 3.2 秒')).toBeTruthy()
+    act(() => callback(1500))
+    fireEvent.click(screen.getByText('Ⅱ 一時停止'))
+    fireEvent.click(screen.getByText('▶ 再生する'))
+    expect(screen.getByText('1.5 / 3.2 秒')).toBeTruthy()
   })
   it('読み込めない画像を拒否しURLを解放する', async () => {
     vi.stubGlobal('Image', class { onerror?: () => void; set src(_: string) { queueMicrotask(() => this.onerror?.()) } })

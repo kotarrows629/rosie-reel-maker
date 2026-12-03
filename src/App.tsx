@@ -1,3 +1,4 @@
+import { advancePlayback } from './playback'
 import PhotoPreview from './PhotoPreview'
 import PhotoSettings from './PhotoSettings'
 import ExportPanel from './ExportPanel'
@@ -19,6 +20,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
+  const preparedPhotos = useRef<ReadonlySet<Photo>>(new Set())
   const urls = useRef(new Set<string>())
   const mounted = useRef(true)
   const total = totalDuration(photos)
@@ -31,12 +33,12 @@ export default function App() {
     const tick = (now: number) => {
       const delta = (now - previous) / 1000
       previous = now
-      setTime(t => Math.min(total, t + delta))
+      setTime(t => advancePlayback(photos, preparedPhotos.current, t, delta))
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [playing, total])
+  }, [playing, total, photos])
   useEffect(() => { if (time >= total) setPlaying(false) }, [time, total])
   useEffect(() => {
     const pause = () => { if (document.hidden) setPlaying(false) }
@@ -76,9 +78,9 @@ export default function App() {
     <header><a className="brand" href="./">rosie<span> ✳</span></a><span className="badge">REEL MAKER / 試作品</span></header>
     <section className="intro"><p className="eyebrow">YOUR PHOTOS, YOUR STORY</p><h1>日々のかけらを、<br/>ひとつのリールに。</h1><p>写真を選んで、順番と時間を整える。<br/>あなただけのストーリーをプレビュー。</p></section>
     <div className="workspace"><section className="preview-section" aria-label="リールのプレビュー"><div className="section-heading"><h2>プレビュー</h2><span>9:16</span></div>
-      <div className="preview">{photos.length ? <PhotoPreview photos={photos} time={time} editPhoto={editingPhoto} disabled={loading || exporting} onLayout={layout => { if (editingPhoto) changePhoto({ ...editingPhoto, layout }) }}/> : <div className="placeholder"><span>✳</span><strong>ここから、ストーリーを。</strong><p>写真を追加すると<br/>プレビューが表示されます</p></div>}<span className="preview-tag">ROSIE REEL</span>{photos.length > 0 && <span className="counter">{editingPhoto ? photos.indexOf(editingPhoto) + 1 : active + 1} / {photos.length}</span>}</div>
-      <div className="playback"><button aria-label="先頭に戻る" disabled={!photos.length || loading || exporting} onClick={() => { setPlaying(false); setEditingId(null); setTime(0) }}>↶</button><button className="primary" disabled={!photos.length || loading || exporting} onClick={() => { setEditingId(null); if (time >= total) setTime(0); setPlaying(!playing) }}>{playing ? 'Ⅱ 一時停止' : '▶ 再生する'}</button><span className="clock">{time.toFixed(1)} / {total.toFixed(1)} 秒</span></div>
-      <progress aria-label="再生の進み具合" max={total || 1} value={time}/><p className="hint">{editingPhoto ? `写真${photos.indexOf(editingPhoto)+1}を調整中。再生すると効果を確認できます。` : '写真ごとの表示方法とフェードを反映しています。'}</p>
+      <div className="preview">{photos.length ? <PhotoPreview photos={photos} time={time} editPhoto={editingPhoto} disabled={loading || exporting} onPrepared={prepared => { preparedPhotos.current = prepared }} onLayout={layout => { if (editingPhoto) changePhoto({ ...editingPhoto, layout }) }}/> : <div className="placeholder"><span>✳</span><strong>ここから、ストーリーを。</strong><p>写真を追加すると<br/>プレビューが表示されます</p></div>}<span className="preview-tag">ROSIE REEL</span>{photos.length > 0 && <span className="counter">{editingPhoto ? photos.indexOf(editingPhoto) + 1 : active + 1} / {photos.length}</span>}</div>
+      <div className="playback"><button aria-label="先頭に戻る" disabled={!photos.length || loading || exporting} onClick={() => { setPlaying(false); setEditingId(null); setTime(0) }}>↶</button><button className="primary" disabled={!photos.length || loading || exporting} onClick={() => { setEditingId(null); if (editingPhoto || time >= total) setTime(0); setPlaying(!playing) }}>{playing ? 'Ⅱ 一時停止' : '▶ 再生する'}</button><span className="clock">{time.toFixed(1)} / {total.toFixed(1)} 秒</span></div>
+      <progress aria-label="再生の進み具合" max={total || 1} value={time}/><p className="hint">{editingPhoto ? `写真${photos.indexOf(editingPhoto)+1}を調整中。再生すると先頭から効果を確認できます。` : '写真ごとの表示方法とフェードを反映しています。'}</p>
       <p className="timing-summary">表示時間の合計 {rawDuration(photos).toFixed(1)}秒 − 切り替えの重複 {(rawDuration(photos)-total).toFixed(1)}秒 ＝ 動画 {total.toFixed(1)}秒</p>
       <ExportPanel photos={photos} blocked={loading} onBusy={value => { setExporting(value); if (value) setPlaying(false) }}/>
     </section>
