@@ -1,8 +1,12 @@
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from './App'
 import { movePhoto, photoAt, totalDuration, validDuration, type Photo } from './timeline'
-vi.mock('./PhotoPreview', () => ({ default: ({editPhoto}: {editPhoto?: Photo}) => <div role="img" aria-label={editPhoto ? `位置調整：${editPhoto.name}` : '再生プレビュー'}/> }))
+vi.mock('./PhotoPreview', () => ({ default: ({editPhoto, photos, onPrepared}: {editPhoto?: Photo; photos: Photo[]; onPrepared?: (ready: ReadonlySet<Photo>) => void}) => {
+  useLayoutEffect(() => { onPrepared?.(new Set(photos)) }, [photos, onPrepared])
+  return <div role="img" aria-label={editPhoto ? `位置調整：${editPhoto.name}` : '再生プレビュー'}/>
+} }))
 vi.mock('./ExportPanel', () => ({ default: () => null }))
 const photos: Photo[] = [1, 2, 3].map(n => ({ id: String(n), name: `${n}.jpg`, url: `blob:${n}`, duration: n }))
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })

@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { clamp, dragLayout, layoutOf, type Layout } from './photoLayout'
 import { composeFrame, frameLayers, makeLayer } from './renderFrame'
 import { layersAt, type Photo } from './timeline'
 
 type Cached = { photo?: Photo; image: HTMLImageElement; ready: Promise<void>; cancel: () => void; canvas?: HTMLCanvasElement }
-type Props = { photos: Photo[]; time: number; editPhoto?: Photo; disabled: boolean; onLayout: (layout: Layout) => void }
-export default function PhotoPreview({ photos, time, editPhoto, disabled, onLayout }: Props) {
+type Props = { photos: Photo[]; time: number; editPhoto?: Photo; disabled: boolean; onLayout: (layout: Layout) => void; onPrepared?: (photos: ReadonlySet<Photo>) => void }
+export default function PhotoPreview({ photos, time, editPhoto, disabled, onLayout, onPrepared }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const cache = useRef(new Map<string, Cached>())
   const [error, setError] = useState('')
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const dimensions = useRef({ width: 1, height: 1 })
+  const preparedCallback = useRef(onPrepared)
+  preparedCallback.current = onPrepared
   const layoutRef = useRef(editPhoto ? layoutOf(editPhoto) : undefined)
   layoutRef.current = editPhoto ? layoutOf(editPhoto) : undefined
   useEffect(() => { pointers.current.clear() }, [editPhoto?.id, disabled])
@@ -73,7 +75,11 @@ export default function PhotoPreview({ photos, time, editPhoto, disabled, onLayo
     }
     return () => { active = false }
   }, [photos, firstId, secondId, nextId, attempt])
-  useEffect(() => {
+  useLayoutEffect(() => {
+    preparedCallback.current?.(new Set(photos.filter(photo => {
+      const entry = cache.current.get(photo.id)
+      return entry?.photo === photo && !!entry.canvas
+    })))
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
     const relevant = editPhoto ? [editPhoto] : layersAt(photos, time).map(layer => layer.photo)
@@ -92,6 +98,7 @@ export default function PhotoPreview({ photos, time, editPhoto, disabled, onLayo
   useEffect(() => () => {
     cache.current.forEach(item => { item.cancel(); item.image.src = ''; if (item.canvas) item.canvas.width = item.canvas.height = 1 })
     cache.current.clear()
+    preparedCallback.current?.(new Set())
   }, [])
   function move(id: number, x: number, y: number) {
     const layout = layoutRef.current, previous = pointers.current.get(id)
